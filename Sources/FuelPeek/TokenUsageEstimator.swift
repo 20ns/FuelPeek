@@ -343,17 +343,15 @@ struct TokenPricingCatalog: Sendable, Equatable {
         var inputPerMillion: Decimal
         var cachedInputPerMillion: Decimal
         var outputPerMillion: Decimal
-        let displayName: String
-        var priorityMultiplier: Decimal = 1
-        var fastCreditMultiplier: Decimal? = nil
-        var longContext: Bool = false
+        /// Nil leaves Fast usage unpriced.
+        var fastMultiplier: Decimal? = nil
         var ultrafastMultiplier: Decimal? = nil
         var halfPriceUltrafastUntil: Date? = nil
-        var fastModeUnpriced: Bool = false
-        var usDataResidency: Bool = false
+        var usDataResidency = false
+        /// Prompts above this many input tokens pay the long rates; nil means one rate at any length.
         var longContextThreshold: Int? = nil
         var longInputScale: Decimal = 2
-        var longOutputScale: Decimal = Decimal(string: "1.5")!
+        var longOutputScale = Decimal(string: "1.5")!
     }
 
     struct Cost: Sendable {
@@ -372,98 +370,135 @@ struct TokenPricingCatalog: Sendable, Equatable {
     private static let ultrafastPromoEnd = Formatters.parseISO8601("2027-03-01T00:00:00-08:00")!
 
     static let builtIn = TokenPricingCatalog(prices: [
-        "gpt-6.3-astra": Price(inputPerMillion: 8, cachedInputPerMillion: 0.4, outputPerMillion: 40, displayName: "GPT-6.3 Astra", priorityMultiplier: 2, fastCreditMultiplier: 2, longContext: true),
-        "gpt-6.2-astra": Price(inputPerMillion: 8, cachedInputPerMillion: 0.4, outputPerMillion: 40, displayName: "GPT-6.2 Astra", priorityMultiplier: 2, fastCreditMultiplier: 2, longContext: true, ultrafastMultiplier: 6, halfPriceUltrafastUntil: ultrafastPromoEnd),
-        "gpt-6.2-sol": Price(inputPerMillion: 2, cachedInputPerMillion: 0.1, outputPerMillion: 10, displayName: "GPT-6.2 Sol", priorityMultiplier: 2, fastCreditMultiplier: 2, longContext: true, ultrafastMultiplier: 6, halfPriceUltrafastUntil: ultrafastPromoEnd),
-        "gpt-6.1-sol": Price(inputPerMillion: 2, cachedInputPerMillion: 0.1, outputPerMillion: 10, displayName: "GPT-6.1 Sol", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true, ultrafastMultiplier: 6),
-        "gpt-6.1-terra": Price(inputPerMillion: 1, cachedInputPerMillion: 0.05, outputPerMillion: 5, displayName: "GPT-6.1 Terra", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-6-sol": Price(inputPerMillion: 2, cachedInputPerMillion: 0.2, outputPerMillion: 10, displayName: "GPT-6 Sol", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-6-luna": Price(inputPerMillion: 0.1, cachedInputPerMillion: 0.01, outputPerMillion: 0.5, displayName: "GPT-6 Luna", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-6-astra": Price(inputPerMillion: 10, cachedInputPerMillion: 1, outputPerMillion: 50, displayName: "GPT-6 Astra", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true, ultrafastMultiplier: 6),
-        "gpt-5.6-sol": Price(inputPerMillion: 5, cachedInputPerMillion: 0.5, outputPerMillion: 30, displayName: "GPT-5.6 Sol", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-5.6-terra": Price(inputPerMillion: 2, cachedInputPerMillion: 0.2, outputPerMillion: 12, displayName: "GPT-5.6 Terra", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-5.6-luna": Price(inputPerMillion: 0.2, cachedInputPerMillion: 0.02, outputPerMillion: 1.2, displayName: "GPT-5.6 Luna", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-5.6-cyber": Price(inputPerMillion: 12.5, cachedInputPerMillion: 1.25, outputPerMillion: 75, displayName: "GPT-5.6 Cyber", fastModeUnpriced: true),
-        "gpt-daybreak-blue-latest": Price(inputPerMillion: 5, cachedInputPerMillion: 0.5, outputPerMillion: 30, displayName: "Daybreak Blue", priorityMultiplier: 2, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-daybreak-red-latest": Price(inputPerMillion: 12.5, cachedInputPerMillion: 1.25, outputPerMillion: 75, displayName: "Daybreak Red"),
-        "gpt-5.5": Price(inputPerMillion: 5, cachedInputPerMillion: 0.5, outputPerMillion: 30, displayName: "GPT-5.5", priorityMultiplier: 2.5, fastCreditMultiplier: 2.5, longContext: true),
-        "gpt-5.5-pro": Price(inputPerMillion: 30, cachedInputPerMillion: 30, outputPerMillion: 180, displayName: "GPT-5.5 Pro", longContext: true),
-        "gpt-5.4": Price(inputPerMillion: 2.5, cachedInputPerMillion: 0.25, outputPerMillion: 15, displayName: "GPT-5.4", priorityMultiplier: 2, fastCreditMultiplier: 2, longContext: true),
-        "gpt-5.4-pro": Price(inputPerMillion: 30, cachedInputPerMillion: 30, outputPerMillion: 180, displayName: "GPT-5.4 Pro", longContext: true),
-        "gpt-5.4-mini": Price(inputPerMillion: 0.75, cachedInputPerMillion: 0.075, outputPerMillion: 4.5, displayName: "GPT-5.4 Mini", priorityMultiplier: 2),
-        "gpt-5.4-nano": Price(inputPerMillion: 0.2, cachedInputPerMillion: 0.02, outputPerMillion: 1.25, displayName: "GPT-5.4 Nano", fastModeUnpriced: true),
-        "gpt-5.3-codex": Price(inputPerMillion: 1.75, cachedInputPerMillion: 0.175, outputPerMillion: 14, displayName: "GPT-5.3 Codex", priorityMultiplier: 2),
-        "gpt-5.2": Price(inputPerMillion: 1.75, cachedInputPerMillion: 0.175, outputPerMillion: 14, displayName: "GPT-5.2", priorityMultiplier: 2),
-        "gpt-5.2-codex": Price(inputPerMillion: 1.75, cachedInputPerMillion: 0.175, outputPerMillion: 14, displayName: "GPT-5.2 Codex"),
-        "claude-fable-5-2": claudePrice("Claude Fable 5.2", "8", "40", "0.2", fast: true),
-        "claude-mythos-5-2": claudePrice("Claude Mythos 5.2", "8", "40", "0.2", fast: true),
-        "claude-fable-5-1": claudePrice("Claude Fable 5.1", "10", "50", "0.25"),
-        "claude-mythos-5-1": claudePrice("Claude Mythos 5.1", "10", "50", "0.25"),
-        "claude-opus-5-5": claudePrice("Claude Opus 5.5", "4", "20", "0.2", fast: true),
-        "claude-sonnet-5-5": claudePrice("Claude Sonnet 5.5", "2", "10", "0.1"),
-        "claude-haiku-5-5": claudePrice("Claude Haiku 5.5", "0.1", "0.5", "0.01", longContextAt: 100_000, longScale: 5),
-        "claude-fable-5": claudePrice("Claude Fable 5", "10", "50", "1"),
-        "claude-mythos-5": claudePrice("Claude Mythos 5", "10", "50", "1"),
-        "claude-opus-5": claudePrice("Claude Opus 5", "5", "25", "0.5", fast: true),
-        "claude-opus-4-8": claudePrice("Claude Opus 4.8", "5", "25", "0.5", fast: true),
-        "claude-opus-4-7": claudePrice("Claude Opus 4.7", "5", "25", "0.5"),
-        "claude-opus-4-6": claudePrice("Claude Opus 4.6", "5", "25", "0.5"),
-        "claude-opus-4-5": claudePrice("Claude Opus 4.5", "5", "25", "0.5", us: false),
-        "claude-opus-4-1": claudePrice("Claude Opus 4.1", "15", "75", "1.5", us: false),
-        "claude-opus-4": claudePrice("Claude Opus 4", "15", "75", "1.5", us: false),
-        "claude-sonnet-5": claudePrice("Claude Sonnet 5", "2", "10", "0.2"),
-        "claude-sonnet-4-6": claudePrice("Claude Sonnet 4.6", "3", "15", "0.3"),
-        "claude-sonnet-4-5": claudePrice("Claude Sonnet 4.5", "3", "15", "0.3", us: false, longContextAt: 200_000),
-        "claude-sonnet-4": claudePrice("Claude Sonnet 4", "3", "15", "0.3", us: false, longContextAt: 200_000),
-        "claude-haiku-4-5": claudePrice("Claude Haiku 4.5", "1", "5", "0.1", us: false),
-        "claude-haiku-3-5": claudePrice("Claude Haiku 3.5", "0.8", "4", "0.08", us: false),
-        "gemini-4-neon": Price(inputPerMillion: 3, cachedInputPerMillion: Decimal(string: "0.15")!, outputPerMillion: 15, displayName: "Gemini 4 Neon"),
-        "gemini-4-carbon": Price(inputPerMillion: 2, cachedInputPerMillion: Decimal(string: "0.1")!, outputPerMillion: 10, displayName: "Gemini 4 Carbon"),
-        "gemini-4-argon": Price(inputPerMillion: 2, cachedInputPerMillion: Decimal(string: "0.1")!, outputPerMillion: 10, displayName: "Gemini 4 Argon"),
-        "gemini-4-hydrogen": Price(inputPerMillion: Decimal(string: "1.5")!, cachedInputPerMillion: Decimal(string: "0.075")!, outputPerMillion: Decimal(string: "7.5")!, displayName: "Gemini 4 Hydrogen"),
-        "gemini-3.8-flash": Price(inputPerMillion: Decimal(string: "0.75")!, cachedInputPerMillion: Decimal(string: "0.075")!, outputPerMillion: Decimal(string: "3.75")!, displayName: "Gemini 3.8 Flash"),
-        "gemini-3.7-flash": Price(inputPerMillion: Decimal(string: "0.75")!, cachedInputPerMillion: Decimal(string: "0.075")!, outputPerMillion: Decimal(string: "3.75")!, displayName: "Gemini 3.7 Flash"),
-        "gemini-3.6-flash": Price(inputPerMillion: Decimal(string: "0.75")!, cachedInputPerMillion: Decimal(string: "0.075")!, outputPerMillion: Decimal(string: "3.75")!, displayName: "Gemini 3.6 Flash"),
-        "gemini-3.5-flash": Price(inputPerMillion: Decimal(string: "1.5")!, cachedInputPerMillion: Decimal(string: "0.15")!, outputPerMillion: 9, displayName: "Gemini 3.5 Flash"),
-        "gemini-3.5-flash-lite": Price(inputPerMillion: Decimal(string: "0.3")!, cachedInputPerMillion: Decimal(string: "0.03")!, outputPerMillion: Decimal(string: "2.5")!, displayName: "Gemini 3.5 Flash Lite"),
-        "gemini-3.1-flash-lite": Price(inputPerMillion: Decimal(string: "0.25")!, cachedInputPerMillion: Decimal(string: "0.025")!, outputPerMillion: Decimal(string: "1.5")!, displayName: "Gemini 3.1 Flash Lite"),
-        "gemini-3.1-pro-preview": Price(inputPerMillion: 2, cachedInputPerMillion: 0.2, outputPerMillion: 12, displayName: "Gemini 3.1 Pro", longContext: true, longContextThreshold: 200_000, longInputScale: 2, longOutputScale: Decimal(string: "1.5")!),
-        "gemini-3-pro-preview": Price(inputPerMillion: 2, cachedInputPerMillion: 0.2, outputPerMillion: 12, displayName: "Gemini 3 Pro", longContext: true, longContextThreshold: 200_000, longInputScale: 2, longOutputScale: Decimal(string: "1.5")!),
-        "gemini-3-flash-preview": Price(inputPerMillion: Decimal(string: "0.5")!, cachedInputPerMillion: Decimal(string: "0.05")!, outputPerMillion: 3, displayName: "Gemini 3 Flash"),
-        "gemini-2.5-pro": Price(inputPerMillion: Decimal(string: "1.25")!, cachedInputPerMillion: Decimal(string: "0.125")!, outputPerMillion: 10, displayName: "Gemini 2.5 Pro", longContext: true, longContextThreshold: 200_000, longInputScale: 2, longOutputScale: Decimal(string: "1.5")!),
-        "gemini-2.5-flash": Price(inputPerMillion: Decimal(string: "0.3")!, cachedInputPerMillion: Decimal(string: "0.03")!, outputPerMillion: Decimal(string: "2.5")!, displayName: "Gemini 2.5 Flash"),
-        "gemini-2.5-flash-lite": Price(inputPerMillion: Decimal(string: "0.1")!, cachedInputPerMillion: Decimal(string: "0.01")!, outputPerMillion: Decimal(string: "0.4")!, displayName: "Gemini 2.5 Flash Lite")
+        // Input, cached input, output: dollars per million tokens.
+        "gpt-6.3-astra": gpt("8", "0.4", "40"),
+        "gpt-6.2-astra": gpt("8", "0.4", "40", ultrafast: 6, halfPriceUntil: ultrafastPromoEnd),
+        "gpt-6-astra": gpt("10", "1", "50", ultrafast: 6),
+        "gpt-6.2-sol": gpt("2", "0.1", "10", ultrafast: 6, halfPriceUntil: ultrafastPromoEnd),
+        "gpt-6.1-sol": gpt("2", "0.1", "10", ultrafast: 6),
+        "gpt-6-sol": gpt("2", "0.2", "10"),
+        "gpt-6.1-terra": gpt("1", "0.05", "5"),
+        "gpt-6-luna": gpt("0.1", "0.01", "0.5"),
+        "gpt-6.2-cyber": gpt("40", "2", "200", fast: nil),
+        "gpt-6-cyber": gpt("20", "2", "100", fast: nil),
+        "gpt-6-rosalind": gpt("10", "1", "50", fast: nil),
+        "gpt-5.6": gpt("5", "0.5", "30"),
+        "gpt-5.6-sol": gpt("5", "0.5", "30"),
+        "gpt-5.6-terra": gpt("2", "0.2", "12"),
+        "gpt-5.6-luna": gpt("0.2", "0.02", "1.2"),
+        "gpt-5.6-cyber": gpt("12.5", "1.25", "75", fast: nil, long: false),
+        "gpt-daybreak-blue-latest": gpt("5", "0.5", "30"),
+        "gpt-daybreak-red-latest": gpt("12.5", "1.25", "75", fast: 1, long: false),
+        "gpt-5.5": gpt("5", "0.5", "30", fast: Decimal(string: "2.5")),
+        "gpt-5.5-pro": gpt("30", "30", "180", fast: 1),
+        "gpt-5.5-cyber-preview": gpt("12.5", "1.25", "75", fast: nil, long: false),
+        "gpt-5.4": gpt("2.5", "0.25", "15"),
+        "gpt-5.4-pro": gpt("30", "30", "180", fast: 1),
+        "gpt-5.4-mini": gpt("0.75", "0.075", "4.5", long: false),
+        "gpt-5.4-nano": gpt("0.2", "0.02", "1.25", fast: nil, long: false),
+        "gpt-5.3-codex": gpt("1.75", "0.175", "14", long: false),
+        "gpt-5.2": gpt("1.75", "0.175", "14", long: false),
+        "gpt-5.2-pro": gpt("21", "21", "168", fast: nil, long: false),
+        "gpt-5.2-codex": gpt("1.75", "0.175", "14", fast: 1, long: false),
+        "gpt-5.1": gpt("1.25", "0.125", "10", long: false),
+        "gpt-5.1-codex": gpt("1.25", "0.125", "10", fast: nil, long: false),
+        "gpt-5.1-codex-max": gpt("1.25", "0.125", "10", fast: nil, long: false),
+        "gpt-5.1-codex-mini": gpt("0.25", "0.025", "2", fast: nil, long: false),
+
+        "claude-fable-5-2": claude("8", "0.2", "40", fast: 2),
+        "claude-fable-5-1": claude("10", "0.25", "50"),
+        "claude-fable-5": claude("10", "1", "50"),
+        "claude-mythos-5-2": claude("8", "0.2", "40", fast: 2),
+        "claude-mythos-5-1": claude("10", "0.25", "50"),
+        "claude-mythos-5": claude("10", "1", "50"),
+        "claude-opus-5-6": claude("4", "0.2", "20", fast: 2),
+        "claude-opus-5-5": claude("4", "0.2", "20", fast: 2),
+        "claude-opus-5": claude("5", "0.5", "25", fast: 2),
+        "claude-opus-4-8": claude("5", "0.5", "25", fast: 2),
+        "claude-opus-4-7": claude("5", "0.5", "25"),
+        "claude-opus-4-6": claude("5", "0.5", "25"),
+        "claude-opus-4-5": claude("5", "0.5", "25", us: false),
+        "claude-opus-4-1": claude("15", "1.5", "75", us: false),
+        "claude-opus-4": claude("15", "1.5", "75", us: false),
+        "claude-sonnet-5-6": claude("2", "0.1", "10"),
+        "claude-sonnet-5-5": claude("2", "0.1", "10"),
+        "claude-sonnet-5": claude("2", "0.2", "10"),
+        "claude-sonnet-4-6": claude("3", "0.3", "15"),
+        "claude-sonnet-4-5": claude("3", "0.3", "15", us: false, longAbove: 200_000),
+        "claude-sonnet-4": claude("3", "0.3", "15", us: false, longAbove: 200_000),
+        "claude-haiku-5-5": Price(inputPerMillion: Decimal(string: "0.1")!, cachedInputPerMillion: Decimal(string: "0.01")!, outputPerMillion: Decimal(string: "0.5")!,
+                                  usDataResidency: true, longContextThreshold: 100_000, longInputScale: 5, longOutputScale: 5),
+        "claude-haiku-4-5": claude("1", "0.1", "5", us: false),
+        "claude-3-5-haiku": claude("0.8", "0.08", "4", us: false),
+
+        "gemini-4-carbon": gemini("4", "0.2", "20"),
+        "gemini-4-argon": gemini("4", "0.2", "20"),
+        "gemini-4-neon": gemini("3", "0.15", "15"),
+        "gemini-4-hydrogen": gemini("1.5", "0.075", "7.5"),
+        "gemini-3.8-flash": gemini("0.75", "0.075", "3.75"),
+        "gemini-3.7-flash": gemini("0.75", "0.075", "3.75"),
+        "gemini-3.6-flash": gemini("0.75", "0.075", "3.75"),
+        "gemini-3.5-flash": gemini("1.5", "0.15", "9"),
+        "gemini-3.5-flash-lite": gemini("0.3", "0.03", "2.5"),
+        "gemini-3.1-flash-lite": gemini("0.25", "0.025", "1.5"),
+        "gemini-3.1-pro-preview": gemini("2", "0.2", "12", longAbove: 200_000),
+        "gemini-3-pro-preview": gemini("2", "0.2", "12", longAbove: 200_000),
+        "gemini-3-flash-preview": gemini("0.5", "0.05", "3"),
+        "gemini-2.5-pro": gemini("1.25", "0.125", "10", longAbove: 200_000),
+        "gemini-2.5-flash": gemini("0.3", "0.03", "2.5"),
+        "gemini-2.5-flash-lite": gemini("0.1", "0.01", "0.4")
     ])
 
-    private static func claudePrice(
-        _ name: String,
-        _ input: String,
-        _ output: String,
-        _ read: String,
-        fast: Bool = false,
-        us: Bool = true,
-        longContextAt threshold: Int? = nil,
-        longScale: Decimal? = nil
-    ) -> Price {
-        Price(
-            inputPerMillion: Decimal(string: input)!,
-            cachedInputPerMillion: Decimal(string: read)!,
-            outputPerMillion: Decimal(string: output)!,
-            displayName: name,
-            priorityMultiplier: fast ? 2 : 1,
-            longContext: threshold != nil,
-            fastModeUnpriced: !fast,
-            usDataResidency: us,
-            longContextThreshold: threshold,
-            longInputScale: longScale ?? 2,
-            longOutputScale: longScale ?? Decimal(string: "1.5")!
-        )
+    /// The usual price for models the table and feed don't list: the first row whose words all appear in the model ID.
+    /// Point each row at its family's current model when a new one ships.
+    private static let familyDefaults: [(words: Set<Substring>, id: String)] = [
+        (["opus"], "claude-opus-5-6"),
+        (["sonnet"], "claude-sonnet-5-6"),
+        (["haiku"], "claude-haiku-5-5"),
+        (["fable"], "claude-fable-5-2"),
+        (["mythos"], "claude-mythos-5-2"),
+        (["gemini", "flash", "lite"], "gemini-3.5-flash-lite"),
+        (["gemini", "flash"], "gemini-3.8-flash"),
+        (["gemini", "pro"], "gemini-3.1-pro-preview"),
+        (["gemini"], "gemini-4-neon"),
+        (["gpt", "astra"], "gpt-6.3-astra"),
+        (["gpt", "terra"], "gpt-6.1-terra"),
+        (["gpt", "luna"], "gpt-6-luna"),
+        (["gpt", "cyber"], "gpt-6.2-cyber"),
+        (["gpt", "oss"], "gpt-6-luna"), // open weights have no list price; Luna is the closest in cost
+        (["gpt", "pro"], "gpt-5.5-pro"),
+        (["gpt", "mini"], "gpt-5.4-mini"),
+        (["gpt", "nano"], "gpt-5.4-nano"),
+        (["gpt"], "gpt-6.2-sol"),
+        (["codex"], "gpt-6.2-sol")
+    ]
+
+    private static func gpt(_ input: String, _ cached: String, _ output: String, fast: Decimal? = 2, long: Bool = true,
+                            ultrafast: Decimal? = nil, halfPriceUntil: Date? = nil) -> Price {
+        Price(inputPerMillion: Decimal(string: input)!, cachedInputPerMillion: Decimal(string: cached)!, outputPerMillion: Decimal(string: output)!,
+              fastMultiplier: fast, ultrafastMultiplier: ultrafast, halfPriceUltrafastUntil: halfPriceUntil, longContextThreshold: long ? 272_000 : nil)
+    }
+
+    private static func claude(_ input: String, _ cached: String, _ output: String, fast: Decimal? = nil, us: Bool = true, longAbove: Int? = nil) -> Price {
+        Price(inputPerMillion: Decimal(string: input)!, cachedInputPerMillion: Decimal(string: cached)!, outputPerMillion: Decimal(string: output)!,
+              fastMultiplier: fast, usDataResidency: us, longContextThreshold: longAbove)
+    }
+
+    private static func gemini(_ input: String, _ cached: String, _ output: String, longAbove: Int? = nil) -> Price {
+        Price(inputPerMillion: Decimal(string: input)!, cachedInputPerMillion: Decimal(string: cached)!, outputPerMillion: Decimal(string: output)!,
+              fastMultiplier: 1, longContextThreshold: longAbove)
     }
 
     private let prices: [String: Price]
+    private let displayNames: [String: String]
+
+    private init(prices: [String: Price]) {
+        self.prices = prices
+        displayNames = Dictionary(uniqueKeysWithValues: prices.keys.map { ($0, Self.humanDisplayName(for: $0)) })
+    }
 
     /// Feed rates correct known models within 5x of the built-in price, guarding against a bad upstream edit.
-    /// New models get base rates only; Fast mode stays unpriced and US residency uncharged until the built-in table learns them.
+    /// New models get base rates and their family's Fast multiplier; other premiums wait for the built-in table.
     func overlaid(_ feed: [String: PriceFeed.Rates]) -> TokenPricingCatalog {
         var merged = prices
         for (id, rates) in feed.sorted(by: { $0.key < $1.key }) { // a base id sorts before its dated snapshots
@@ -476,7 +511,7 @@ struct TokenPricingCatalog: Sendable, Equatable {
                 merged[id] = known
             } else if Self.baseID(of: id, in: merged) == id { // dated snapshots of known models keep the base rules
                 merged[id] = Price(inputPerMillion: rates.input, cachedInputPerMillion: rates.cachedInput, outputPerMillion: rates.output,
-                                   displayName: Self.humanDisplayName(for: id), fastModeUnpriced: true)
+                                   fastMultiplier: familyPrice(for: id)?.fastMultiplier)
             }
         }
         return TokenPricingCatalog(prices: merged)
@@ -491,7 +526,7 @@ struct TokenPricingCatalog: Sendable, Equatable {
         }
         guard !parts.isEmpty else { return trimmed }
         if parts[0].lowercased() == "gpt", parts.count >= 2 {
-            let version = "GPT-\(parts[1])"
+            let version = parts[1] == "daybreak" ? "Daybreak" : "GPT-\(parts[1])"
             let rest = parts.dropFirst(2).map { $0.capitalized }
             return ([version] + rest).joined(separator: " ")
         }
@@ -538,7 +573,7 @@ struct TokenPricingCatalog: Sendable, Equatable {
             return nil
         }
 
-        let long = isLongContext && price.longContext
+        let long = isLongContext && price.longContextThreshold != nil
         let geo = geoMultiplier(for: price, inferenceGeo: inferenceGeo)
         let cachedInput = max(0, usage.cachedInputTokens)
         let writes5 = max(0, usage.cacheCreationInputTokens ?? 0) + max(0, usage.cacheWriteInputTokens ?? 0)
@@ -581,7 +616,7 @@ struct TokenPricingCatalog: Sendable, Equatable {
         let geo = geoMultiplier(for: price, inferenceGeo: inferenceGeo)
         let writes5 = max(0, usage.cacheCreationInputTokens ?? 0) + max(0, usage.cacheWriteInputTokens ?? 0)
         let writes1 = max(0, usage.cacheCreation1hInputTokens ?? 0)
-        let longScale = (isLongContext && price.longContext) ? price.longInputScale : 1
+        let longScale = (isLongContext && price.longContextThreshold != nil) ? price.longInputScale : 1
         if writes5 == 0, writes1 == 0, geo == 1 {
             return Self.perMillion(Decimal(max(0, usage.cachedInputTokens)))
                 * (price.inputPerMillion - price.cachedInputPerMillion) * multiplier * longScale
@@ -595,16 +630,12 @@ struct TokenPricingCatalog: Sendable, Equatable {
     }
 
     func chargesLongContextPremium(for model: String, inputTokens: Int) -> Bool {
-        guard let price = price(for: model), price.longContext else { return false }
-        return inputTokens > (price.longContextThreshold ?? 272_000)
+        guard let threshold = price(for: model)?.longContextThreshold else { return false }
+        return inputTokens > threshold
     }
 
     func displayModelName(for model: String) -> String {
-        price(for: model)?.displayName ?? Self.humanDisplayName(for: model)
-    }
-
-    func fastCreditMultiplier(for model: String) -> Decimal? {
-        price(for: model)?.fastCreditMultiplier
+        displayNames[modelID(for: model)] ?? Self.humanDisplayName(for: model)
     }
 
     static func isFastTier(_ serviceTier: String?) -> Bool {
@@ -623,7 +654,7 @@ struct TokenPricingCatalog: Sendable, Equatable {
             if let end = price.halfPriceUltrafastUntil, date < end { return rate / 2 }
             return rate
         case "priority", "fast":
-            return price.fastModeUnpriced ? nil : price.priorityMultiplier
+            return price.fastMultiplier
         case nil, "", "default", "standard", "auto":
             return 1
         default:
@@ -665,7 +696,12 @@ struct TokenPricingCatalog: Sendable, Equatable {
     }
 
     private func price(for model: String) -> Price? {
-        prices[model] ?? prices[modelID(for: model)]
+        prices[model] ?? prices[modelID(for: model)] ?? familyPrice(for: model)
+    }
+
+    private func familyPrice(for model: String) -> Price? {
+        let words = Set(model.lowercased().split { !$0.isLetter })
+        return Self.familyDefaults.first { $0.words.isSubset(of: words) }.flatMap { prices[$0.id] }
     }
 }
 

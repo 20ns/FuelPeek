@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.1.3
+
+- Show your new Claude limits after you spend a limit reset. FuelPeek kept the old, higher percentage until the window ended.
+- Add prices for Claude Opus 5.6 and Sonnet 5.6, more GPT-5 and GPT-6 models, and correct Gemini 4 Carbon and Argon.
+- Estimate a model that has no listed price at its family's usual rate, such as Opus or GPT, instead of leaving it out.
+
 ## 1.1.2
 
 - Show the Claude plan badge right after launch, not only after the next refresh.

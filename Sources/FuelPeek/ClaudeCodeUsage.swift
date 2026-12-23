@@ -49,22 +49,33 @@ enum ClaudeCodeStatusLine {
         defaultConfigDirectory.appendingPathComponent("codexpeek-usage.json")
     }
 
-    static func capture(_ data: Data, at url: URL = cacheURL, now: Date = Date()) throws -> ClaudeCodeUsageSnapshot? {
+    static func capture(_ data: Data, at url: URL = cacheURL, now: Date = Date(), fromAccount: Bool = false) throws -> ClaudeCodeUsageSnapshot? {
         guard let incoming = try incomingWindows(data) else { return nil }
         let previous = try? readCache(url)
-        // An idle Claude Code session re-renders old rate limits, so a capture must not lower a reading within one window.
-        var stored = Cache(updatedAt: now, fiveHour: newer(incoming.fiveHour, previous?.fiveHour),
-                           sevenDay: newer(incoming.sevenDay, previous?.sevenDay), modelWeekly: incoming.modelWeekly)
+        let merge = fromAccount ? accountReading : newer
+        var stored = Cache(updatedAt: now, fiveHour: merge(incoming.fiveHour, previous?.fiveHour),
+                           sevenDay: merge(incoming.sevenDay, previous?.sevenDay), modelWeekly: incoming.modelWeekly)
         // The statusline never carries the model cap, so keep the last OAuth reading instead of erasing it.
         if !incoming.reportsModelWeekly { stored.modelWeekly = previous?.modelWeekly }
         try writeCache(stored, to: url)
         return snapshot(stored, now: now)
     }
 
-    /// Usage only grows within one reset window, so a lower reading is stale; an earlier reset means a window that already rolled over.
+    /// The account endpoint is authoritative, even when usage drops because the user spent a limit reset.
+    /// Idle sessions keep re-rendering the old usage after a drop, so remember which window to ignore from the statusline.
+    private static func accountReading(_ incoming: Cache.Window?, _ previous: Cache.Window?) -> Cache.Window? {
+        guard var incoming, let previous else { return incoming }
+        let dropped = previous.usedPercent - incoming.usedPercent >= 5 // smaller dips are the endpoint lagging the statusline
+        incoming.ignoresStatusLineUntil = [dropped ? previous.resetsAt : nil, previous.ignoresStatusLineUntil].compactMap { $0 }.max()
+        return incoming
+    }
+
+    /// An idle Claude Code session re-renders old rate limits. Without a limit reset, usage only grows within one window,
+    /// so a lower statusline reading is stale; an earlier reset means a window that already rolled over.
     private static func newer(_ incoming: Cache.Window?, _ previous: Cache.Window?) -> Cache.Window? {
         // A window the capture omits stays omitted: inheriting it would stamp an old reading as fresh.
         guard let incoming, let previous else { return incoming }
+        if let ignored = previous.ignoresStatusLineUntil, (incoming.resetsAt ?? .distantPast) <= ignored.addingTimeInterval(30) { return previous }
         guard let reset = incoming.resetsAt, let known = previous.resetsAt else { return incoming }
         if reset > known.addingTimeInterval(30) { return incoming }
         if reset < known.addingTimeInterval(-30) { return previous }
@@ -73,7 +84,7 @@ enum ClaudeCodeStatusLine {
 
     /// OAuth `/api/oauth/usage` JSON, normalized into the statusline cache shape before `capture`.
     static func captureOAuth(_ data: Data, at url: URL = cacheURL, now: Date = Date()) throws -> ClaudeCodeUsageSnapshot? {
-        try capture(try canonicalUsage(data), at: url, now: now)
+        try capture(try canonicalUsage(data), at: url, now: now, fromAccount: true)
     }
 
     static func load(from url: URL = cacheURL, now: Date = Date()) throws -> ClaudeCodeUsageSnapshot? {
@@ -138,6 +149,7 @@ enum ClaudeCodeStatusLine {
             var windowDurationMins: Int
             var resetsAt: Date?
             var name: String? = nil
+            var ignoresStatusLineUntil: Date? = nil
         }
     }
 
